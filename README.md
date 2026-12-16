@@ -1,45 +1,79 @@
-# Gerenciador de Tarefas — Persistência com SQLite
+# Gerenciador de Tarefas
 
-**Aluna:** Karina Emanuela Oliveira dos santos 
+**Aluna:** Karina Emanuela Oliveira dos Santos
 
-**Turma:** Programação de Aplicativos - Noite `G101662 - NOITE` 
+**Turma:** Programação de Aplicativos - Noite (`G101662 - NOITE`)
 
 **Professor:** Jonathas dos Santos Carneiro
 
----
+**Tema:** gerenciamento de tarefas. App Android em Java e layouts XML, com os dados salvos em SQLite.
 
-## Objetivo
-Aplicativo Android desenvolvido em Java que substitui o armazenamento em memória por um banco de dados local **SQLite** acessado através do padrão **DAO**, garantindo que os dados permaneçam salvos mesmo após girar a tela ou fechar o aplicativo por completo.
+## Requisitos funcionais
 
----
+| ID | Requisito |
+|----|-----------|
+| RF01 | O app deve cadastrar uma tarefa com título, descrição opcional e prioridade. |
+| RF02 | O app deve listar as tarefas, das mais recentes para as mais antigas, com título, descrição e prioridade. |
+| RF03 | O app deve buscar uma tarefa pelo id e permitir editá-la. |
+| RF04 | O app deve excluir uma tarefa somente após a confirmação do usuário. |
+| RF05 | O app deve manter os dados depois de girar a tela e de ser fechado por completo. |
+| RF06 | O app deve recusar título vazio ou com menos de 3 caracteres e explicar o motivo. |
+| RF07 | O app deve aceitar apenas as prioridades 1 (Baixa), 2 (Média) e 3 (Alta). |
+| RF08 | O app deve avisar o usuário quando o banco falhar, registrar a falha no Logcat e continuar aberto. |
 
-## Requisitos Implementados
+## Matriz de rastreabilidade
 
-### Banco de Dados (`DatabaseHelper.java`)
-* Estende `SQLiteOpenHelper` com nome (`tarefas.db`) e versão (`1`) definidos.
-* Método `onCreate` cria a tabela `tarefas` com `id INTEGER PRIMARY KEY AUTOINCREMENT` e colunas para todos os atributos do modelo (`titulo`, `descricao`, `prioridade`).
-* Método `onUpgrade` implementado para recriação controlada da tabela.
+Os testes automatizados são testes unitários JUnit em `TarefaValidatorTest`. O que depende do
+SQLite ou da tela é verificado manualmente.
 
-### Acesso a Dados (`TarefaDAO.java`)
-* Métodos `adicionar` / `inserir` gravam registros utilizando `ContentValues` e `insertOrThrow`.
-* Métodos `listar` / `listarTodas` utilizam `rawQuery` e `Cursor`, retornando uma `List<Tarefa>` ordenada por `id DESC`.
-* Uso de `try-with-resources` garantindo o fechamento automático do `Cursor` e da conexão `SQLiteDatabase` após cada operação.
-* Consultas parametrizadas (`?`) sem concatenação direta de texto digitado pelo usuário em comandos SQL.
+| Requisito | Classes | Teste |
+|-----------|---------|-------|
+| RF01 | `FormTarefaActivity`, `TarefaDAO.inserir` | `deveAceitarTarefaValidaSemDescricao` |
+| RF02 | `MainActivity`, `TarefaAdapter`, `TarefaDAO.listarTodas` | `deveTraduzirPrioridadeParaNome` (nome da prioridade); manual: cadastrar duas tarefas e conferir a ordem |
+| RF03 | `FormTarefaActivity`, `TarefaDAO.buscarPorId` e `atualizar` | Manual: tocar numa tarefa, alterar, salvar e conferir a lista |
+| RF04 | `MainActivity`, `TarefaDAO.excluir` | Manual: tocar em "Excluir", cancelar (a tarefa fica); repetir e confirmar (a tarefa sai) |
+| RF05 | `DatabaseHelper`, `TarefaDAO` | Manual: cadastrar, girar a tela, encerrar o app nos recentes e reabrir |
+| RF06 | `TarefaValidator`, `DadosInvalidosException` | `deveRecusarTituloSomenteComEspacos`, `deveRecusarTituloComMenosDeTresCaracteres`, `deveAceitarTituloComTresCaracteres` |
+| RF07 | `TarefaValidator` | `deveRecusarPrioridadeForaDaFaixa` |
+| RF08 | `TarefaDAO`, `BancoDadosException`, `MainActivity`, `FormTarefaActivity` | Revisão de código: cada operação do DAO registra com `Log.e` e a tela mostra um `Toast` |
 
-### Interface e Regras de Negócio (`ui`, `validator`, `exception`)
-* Integração direta da interface (`MainActivity` e `FormTarefaActivity`) com o `TarefaDAO`.
-* `TarefaValidator`, `DadosInvalidosException` e `TarefaAdapter` mantidos e integrados sem falhas.
-* Persistência validada após rotação de tela e encerramento completo do aplicativo.
+## Organização do código
 
----
+Pacote base: `com.example.gerenciadortarefas`
 
-## Capturas de Tela (Execução do Aplicativo)
+| Pacote | Conteúdo |
+|--------|----------|
+| `model` | `Tarefa` |
+| `database` | `DatabaseHelper` (`SQLiteOpenHelper`) e `TarefaDAO` |
+| `validator` | `TarefaValidator` |
+| `exception` | `DadosInvalidosException`, `BancoDadosException` |
+| `ui` | `MainActivity`, `FormTarefaActivity`, `TarefaAdapter` |
 
-### 1. Tela Principal (Listagem de Tarefas)
-![Tela Principal](prints/tela_principal.png)
+A navegação usa `Intent` explícita de `MainActivity` para `FormTarefaActivity`. Os comandos com
+valores do usuário usam `ContentValues` e parâmetros `?`, sem concatenação de texto em SQL.
 
-### 2. Cadastro / Edição de Tarefa
-![Formulário de Tarefa](prints/tela_formulario.png)
+## Como rodar
 
-### 3. Persistência após Fechar e Reabrir o App
-![Persistência SQLite](prints/tela_persistencia.png)
+1. Clone o repositório e abra a pasta no Android Studio (versão compatível com o Android Gradle Plugin 9.3.3).
+2. Aguarde o *Gradle Sync*. O projeto usa o SDK 36.1, o JDK 21 e roda em Android 7.0 (API 24) ou superior.
+3. Escolha um emulador ou celular e clique em **Run**.
+
+Testes unitários: `./gradlew testDebugUnitTest` (no Windows, `gradlew.bat testDebugUnitTest`).
+
+## Capturas de tela
+
+| Lista de tarefas | Cadastro | Lista com a tela girada |
+|---|---|---|
+| ![Lista](prints/tela3.jpeg) | ![Cadastro](prints/tela1.jpeg) | ![Tela girada](prints/tela2.jpeg) |
+
+## Defeito corrigido: conteúdo escondido sob a barra de status
+
+**Sintoma:** o botão "Nova Tarefa" e o campo "Título da tarefa" apareciam por baixo do relógio e
+dos ícones da barra de status (visível nas capturas acima, feitas antes da correção).
+
+**Onde estava o problema:** em `activity_main.xml` e `activity_form_tarefa.xml`. Com
+`targetSdk 36`, o Android desenha o app de borda a borda, e os layouts só tinham `padding="16dp"`,
+sem considerar o espaço das barras do sistema.
+
+**Correção:** um container externo com `android:fitsSystemWindows="true"` envolve o conteúdo, que
+mantém o próprio padding. No formulário esse container é um `ScrollView`.
