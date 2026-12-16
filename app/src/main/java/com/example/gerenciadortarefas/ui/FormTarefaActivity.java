@@ -11,16 +11,21 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.gerenciadortarefas.R;
 import com.example.gerenciadortarefas.database.TarefaDAO;
+import com.example.gerenciadortarefas.exception.BancoDadosException;
 import com.example.gerenciadortarefas.exception.DadosInvalidosException;
 import com.example.gerenciadortarefas.model.Tarefa;
 import com.example.gerenciadortarefas.validator.TarefaValidator;
 
 public class FormTarefaActivity extends AppCompatActivity {
 
+    /** Extra do Intent com o ID da tarefa a editar. Ausente no cadastro. */
+    static final String EXTRA_TAREFA_ID = "TAREFA_ID";
+    private static final long SEM_ID = -1;
+
     private EditText edtTitulo, edtDescricao;
     private Spinner spnPrioridade;
     private TarefaDAO tarefaDAO;
-    private long tarefaId = -1;
+    private long tarefaId = SEM_ID;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -35,8 +40,8 @@ public class FormTarefaActivity extends AppCompatActivity {
 
         configurarSpinner();
 
-        if (getIntent().hasExtra("TAREFA_ID")) {
-            tarefaId = getIntent().getLongExtra("TAREFA_ID", -1);
+        tarefaId = getIntent().getLongExtra(EXTRA_TAREFA_ID, SEM_ID);
+        if (tarefaId != SEM_ID) {
             carregarDadosEdicao(tarefaId);
         }
 
@@ -50,14 +55,17 @@ public class FormTarefaActivity extends AppCompatActivity {
     }
 
     private void carregarDadosEdicao(long id) {
-        Tarefa tarefa = tarefaDAO.buscarPorId(id);
-        if (tarefa != null) {
+        try {
+            Tarefa tarefa = tarefaDAO.buscarPorId(id);
+            if (tarefa == null) {
+                fecharComMensagem("Tarefa não encontrada.");
+                return;
+            }
             edtTitulo.setText(tarefa.getTitulo());
             edtDescricao.setText(tarefa.getDescricao());
             spnPrioridade.setSelection(tarefa.getPrioridade() - 1);
-        } else {
-            Toast.makeText(this, "Erro ao carregar tarefa.", Toast.LENGTH_SHORT).show();
-            finish();
+        } catch (BancoDadosException e) {
+            fecharComMensagem(e.getMessage());
         }
     }
 
@@ -71,25 +79,25 @@ public class FormTarefaActivity extends AppCompatActivity {
         try {
             TarefaValidator.validar(tarefa);
 
-            if (tarefaId == -1) {
-                long idGerado = tarefaDAO.inserir(tarefa);
-                if (idGerado != -1) {
-                    Toast.makeText(this, "Tarefa cadastrada!", Toast.LENGTH_SHORT).show();
-                    finish();
-                } else {
-                    Toast.makeText(this, "Falha ao salvar no banco de dados.", Toast.LENGTH_SHORT).show();
-                }
+            if (tarefaId == SEM_ID) {
+                tarefaDAO.inserir(tarefa);
+                fecharComMensagem("Tarefa cadastrada!");
+            } else if (tarefaDAO.atualizar(tarefa) > 0) {
+                fecharComMensagem("Tarefa atualizada!");
             } else {
-                int linhas = tarefaDAO.atualizar(tarefa);
-                if (linhas > 0) {
-                    Toast.makeText(this, "Tarefa atualizada!", Toast.LENGTH_SHORT).show();
-                    finish();
-                } else {
-                    Toast.makeText(this, "Falha ao atualizar no banco de dados.", Toast.LENGTH_SHORT).show();
-                }
+                fecharComMensagem("Tarefa não encontrada.");
             }
-        } catch (DadosInvalidosException e) {
-            Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+        } catch (DadosInvalidosException | BancoDadosException e) {
+            mostrarMensagem(e.getMessage());
         }
+    }
+
+    private void fecharComMensagem(String mensagem) {
+        mostrarMensagem(mensagem);
+        finish();
+    }
+
+    private void mostrarMensagem(String mensagem) {
+        Toast.makeText(this, mensagem, Toast.LENGTH_LONG).show();
     }
 }

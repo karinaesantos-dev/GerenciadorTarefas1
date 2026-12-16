@@ -12,8 +12,10 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.gerenciadortarefas.R;
 import com.example.gerenciadortarefas.database.TarefaDAO;
+import com.example.gerenciadortarefas.exception.BancoDadosException;
 import com.example.gerenciadortarefas.model.Tarefa;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class MainActivity extends AppCompatActivity {
@@ -31,7 +33,7 @@ public class MainActivity extends AppCompatActivity {
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
 
         Button btnNovaTarefa = findViewById(R.id.btnNovaTarefa);
-        btnNovaTarefa.setOnClickListener(v -> abrirFormulario(-1));
+        btnNovaTarefa.setOnClickListener(v -> abrirFormulario(null));
     }
 
     @Override
@@ -41,7 +43,12 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void carregarTarefas() {
-        List<Tarefa> lista = tarefaDAO.listarTodas();
+        List<Tarefa> lista = new ArrayList<>();
+        try {
+            lista = tarefaDAO.listarTodas();
+        } catch (BancoDadosException e) {
+            mostrarMensagem(e.getMessage());
+        }
         TarefaAdapter adapter = new TarefaAdapter(lista, new TarefaAdapter.OnTarefaClickListener() {
             @Override
             public void onEditarClick(Tarefa tarefa) {
@@ -56,10 +63,11 @@ public class MainActivity extends AppCompatActivity {
         recyclerView.setAdapter(adapter);
     }
 
-    private void abrirFormulario(long tarefaId) {
+    /** Abre o formulário; com ID nulo é um cadastro, senão é uma edição. */
+    private void abrirFormulario(Long tarefaId) {
         Intent intent = new Intent(this, FormTarefaActivity.class);
-        if (tarefaId != -1) {
-            intent.putExtra("TAREFA_ID", tarefaId);
+        if (tarefaId != null) {
+            intent.putExtra(FormTarefaActivity.EXTRA_TAREFA_ID, tarefaId.longValue());
         }
         startActivity(intent);
     }
@@ -68,16 +76,22 @@ public class MainActivity extends AppCompatActivity {
         new AlertDialog.Builder(this)
                 .setTitle("Confirmar exclusão")
                 .setMessage("Deseja realmente excluir a tarefa \"" + tarefa.getTitulo() + "\"?")
-                .setPositiveButton("Excluir", (dialog, which) -> {
-                    int removidos = tarefaDAO.excluir(tarefa.getId());
-                    if (removidos > 0) {
-                        Toast.makeText(this, "Tarefa excluída.", Toast.LENGTH_SHORT).show();
-                        carregarTarefas();
-                    } else {
-                        Toast.makeText(this, "Erro ao excluir a tarefa.", Toast.LENGTH_SHORT).show();
-                    }
-                })
+                .setPositiveButton("Excluir", (dialog, which) -> excluirTarefa(tarefa))
                 .setNegativeButton("Cancelar", null)
                 .show();
+    }
+
+    private void excluirTarefa(Tarefa tarefa) {
+        try {
+            boolean removida = tarefaDAO.excluir(tarefa.getId()) > 0;
+            mostrarMensagem(removida ? "Tarefa excluída." : "Tarefa não encontrada.");
+            carregarTarefas();
+        } catch (BancoDadosException e) {
+            mostrarMensagem(e.getMessage());
+        }
+    }
+
+    private void mostrarMensagem(String mensagem) {
+        Toast.makeText(this, mensagem, Toast.LENGTH_SHORT).show();
     }
 }

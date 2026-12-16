@@ -1,9 +1,13 @@
 package com.example.gerenciadortarefas.model;
 
+/**
+ * Entidade principal do app: uma tarefa.
+ */
 public class Tarefa {
     private long id;
     private String titulo;
-    private String descricao;private int prioridade; // 1 = Baixa, 2 = Média, 3 = Alta
+    private String descricao;
+    private int prioridade; // 1 = Baixa, 2 = Média, 3 = Alta
 
     public Tarefa() {}
 

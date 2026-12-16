@@ -7,6 +7,7 @@ import android.database.SQLException;
 import android.database.sqlite.SQLiteDatabase;
 import android.util.Log;
 
+import com.example.gerenciadortarefas.exception.BancoDadosException;
 import com.example.gerenciadortarefas.model.Tarefa;
 
 import java.util.ArrayList;
@@ -14,10 +15,14 @@ import java.util.List;
 
 /**
  * Data Access Object (DAO) para operações CRUD da entidade Tarefa no SQLite.
+ * Toda falha do banco é registrada no Logcat e repassada como {@link BancoDadosException},
+ * para que a tela avise o usuário.
  */
 public class TarefaDAO {
 
     private static final String TAG = "TarefaDAO";
+    private static final String FILTRO_POR_ID = DatabaseHelper.COLUMN_ID + " = ?";
+
     private final DatabaseHelper dbHelper;
 
     /**
@@ -29,106 +34,97 @@ public class TarefaDAO {
         this.dbHelper = new DatabaseHelper(context);
     }
 
-    public long adicionar(Tarefa tarefa) {
-        return inserir(tarefa);
-    }
-
-    public List<Tarefa> listar() {
-        return listarTodas();
-    }
-
     /**
      * Insere uma nova tarefa no banco de dados.
      *
-     * @param tarefa Tarefa a ser cadastrada.
-     * @return ID gerado pelo banco ou -1 em caso de falha.
+     * @param tarefa Tarefa já validada.
+     * @return ID gerado pelo banco.
+     * @throws BancoDadosException Se a gravação falhar.
      */
-    public long inserir(Tarefa tarefa) {
+    public long inserir(Tarefa tarefa) throws BancoDadosException {
         try (SQLiteDatabase db = dbHelper.getWritableDatabase()) {
-            ContentValues values = preencherContentValues(tarefa);
-            return db.insertOrThrow(DatabaseHelper.TABLE_TAREFAS, null, values);
+            return db.insertOrThrow(DatabaseHelper.TABLE_TAREFAS, null, preencherContentValues(tarefa));
         } catch (SQLException e) {
-            Log.e(TAG, "Erro ao inserir tarefa no banco de dados", e);
-            return -1;
+            throw registrarFalha("Erro ao salvar a tarefa.", e);
         }
     }
 
     /**
-     * Lista todas as tarefas armazenadas no banco.
+     * Lista todas as tarefas, das mais recentes para as mais antigas.
      *
-     * @return Lista de tarefas encontradas (vazia em caso de erro ou ausência de registros).
+     * @return Lista de tarefas (vazia se não houver registros).
+     * @throws BancoDadosException Se a consulta falhar.
      */
-    public List<Tarefa> listarTodas() {
+    public List<Tarefa> listarTodas() throws BancoDadosException {
         List<Tarefa> lista = new ArrayList<>();
-        String sql = "SELECT * FROM " + DatabaseHelper.TABLE_TAREFAS + " ORDER BY " + DatabaseHelper.COLUMN_ID + " DESC";
+        String ordem = DatabaseHelper.COLUMN_ID + " DESC";
 
         try (SQLiteDatabase db = dbHelper.getReadableDatabase();
-             Cursor cursor = db.rawQuery(sql, null)) {
+             Cursor cursor = db.query(DatabaseHelper.TABLE_TAREFAS, null, null, null, null, null, ordem)) {
             while (cursor.moveToNext()) {
                 lista.add(cursorParaTarefa(cursor));
             }
+            return lista;
         } catch (SQLException e) {
-            Log.e(TAG, "Erro ao listar tarefas do banco de dados", e);
+            throw registrarFalha("Erro ao carregar as tarefas.", e);
         }
-        return lista;
     }
 
     /**
-     * Busca uma tarefa específica pelo seu identificador único.
+     * Busca uma tarefa pelo seu identificador.
      *
      * @param id Identificador da tarefa.
-     * @return Objeto Tarefa encontrado ou null se não existir.
+     * @return Tarefa encontrada ou null se não existir.
+     * @throws BancoDadosException Se a consulta falhar.
      */
-    public Tarefa buscarPorId(long id) {
-        String selection = DatabaseHelper.COLUMN_ID + " = ?";
-        String[] selectionArgs = { String.valueOf(id) };
-
+    public Tarefa buscarPorId(long id) throws BancoDadosException {
         try (SQLiteDatabase db = dbHelper.getReadableDatabase();
-             Cursor cursor = db.query(DatabaseHelper.TABLE_TAREFAS, null, selection, selectionArgs, null, null, null)) {
-            if (cursor.moveToFirst()) {
-                return cursorParaTarefa(cursor);
-            }
+             Cursor cursor = db.query(DatabaseHelper.TABLE_TAREFAS, null,
+                     FILTRO_POR_ID, argumentosId(id), null, null, null)) {
+            return cursor.moveToFirst() ? cursorParaTarefa(cursor) : null;
         } catch (SQLException e) {
-            Log.e(TAG, "Erro ao buscar tarefa por ID: " + id, e);
+            throw registrarFalha("Erro ao carregar a tarefa.", e);
         }
-        return null;
     }
 
     /**
      * Atualiza os dados de uma tarefa existente.
      *
-     * @param tarefa Tarefa com ID válido e novos valores.
-     * @return Quantidade de linhas afetadas (0 em caso de falha).
+     * @param tarefa Tarefa já validada, com o ID do registro.
+     * @return Quantidade de linhas afetadas (0 se o ID não existir).
+     * @throws BancoDadosException Se a atualização falhar.
      */
-    public int atualizar(Tarefa tarefa) {
-        String whereClause = DatabaseHelper.COLUMN_ID + " = ?";
-        String[] whereArgs = { String.valueOf(tarefa.getId()) };
-
+    public int atualizar(Tarefa tarefa) throws BancoDadosException {
         try (SQLiteDatabase db = dbHelper.getWritableDatabase()) {
-            ContentValues values = preencherContentValues(tarefa);
-            return db.update(DatabaseHelper.TABLE_TAREFAS, values, whereClause, whereArgs);
+            return db.update(DatabaseHelper.TABLE_TAREFAS, preencherContentValues(tarefa),
+                    FILTRO_POR_ID, argumentosId(tarefa.getId()));
         } catch (SQLException e) {
-            Log.e(TAG, "Erro ao atualizar tarefa ID: " + tarefa.getId(), e);
-            return 0;
+            throw registrarFalha("Erro ao atualizar a tarefa.", e);
         }
     }
 
     /**
      * Exclui uma tarefa pelo seu ID.
      *
-     * @param id Identificador da tarefa a ser removida.
-     * @return Quantidade de linhas removidas (0 em caso de falha).
+     * @param id Identificador da tarefa.
+     * @return Quantidade de linhas removidas (0 se o ID não existir).
+     * @throws BancoDadosException Se a exclusão falhar.
      */
-    public int excluir(long id) {
-        String whereClause = DatabaseHelper.COLUMN_ID + " = ?";
-        String[] whereArgs = { String.valueOf(id) };
-
+    public int excluir(long id) throws BancoDadosException {
         try (SQLiteDatabase db = dbHelper.getWritableDatabase()) {
-            return db.delete(DatabaseHelper.TABLE_TAREFAS, whereClause, whereArgs);
+            return db.delete(DatabaseHelper.TABLE_TAREFAS, FILTRO_POR_ID, argumentosId(id));
         } catch (SQLException e) {
-            Log.e(TAG, "Erro ao excluir tarefa ID: " + id, e);
-            return 0;
+            throw registrarFalha("Erro ao excluir a tarefa.", e);
         }
+    }
+
+    private BancoDadosException registrarFalha(String mensagem, SQLException causa) {
+        Log.e(TAG, mensagem, causa);
+        return new BancoDadosException(mensagem, causa);
+    }
+
+    private String[] argumentosId(long id) {
+        return new String[]{String.valueOf(id)};
     }
 
     private ContentValues preencherContentValues(Tarefa tarefa) {

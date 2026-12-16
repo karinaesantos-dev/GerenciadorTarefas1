@@ -10,7 +10,9 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.gerenciadortarefas.R;
+import com.example.gerenciadortarefas.exception.DadosInvalidosException;
 import com.example.gerenciadortarefas.model.Tarefa;
+import com.example.gerenciadortarefas.validator.TarefaValidator;
 
 import java.util.List;
 
@@ -41,9 +43,18 @@ public class TarefaAdapter extends RecyclerView.Adapter<TarefaAdapter.TarefaView
         Tarefa tarefa = tarefas.get(position);
         holder.txtTitulo.setText(tarefa.getTitulo());
         holder.txtDescricao.setText(tarefa.getDescricao());
+        holder.txtPrioridade.setText(textoPrioridade(tarefa.getPrioridade()));
 
         holder.itemView.setOnClickListener(v -> listener.onEditarClick(tarefa));
         holder.btnExcluir.setOnClickListener(v -> listener.onExcluirClick(tarefa));
+    }
+
+    private String textoPrioridade(int prioridade) {
+        try {
+            return "Prioridade: " + TarefaValidator.nomePrioridade(prioridade);
+        } catch (DadosInvalidosException e) {
+            return "Prioridade: desconhecida";
+        }
     }
 
     @Override
@@ -52,13 +63,14 @@ public class TarefaAdapter extends RecyclerView.Adapter<TarefaAdapter.TarefaView
     }
 
     static class TarefaViewHolder extends RecyclerView.ViewHolder {
-        TextView txtTitulo, txtDescricao;
+        TextView txtTitulo, txtDescricao, txtPrioridade;
         Button btnExcluir;
 
         public TarefaViewHolder(@NonNull View itemView) {
             super(itemView);
             txtTitulo = itemView.findViewById(R.id.txtTitulo);
             txtDescricao = itemView.findViewById(R.id.txtDescricao);
+            txtPrioridade = itemView.findViewById(R.id.txtPrioridade);
             btnExcluir = itemView.findViewById(R.id.btnExcluir);
         }
     }
